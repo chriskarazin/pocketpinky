@@ -1,0 +1,289 @@
+@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&family=Montserrat:wght@400;500;600;700&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    /* Pink Pill Design System - Core Colors */
+    --cream: 30 100% 99%;
+    /* #FFFCF9 */
+    --cream-dark: 30 75% 98%;
+    /* #FDF8F3 */
+    --warm-white: 0 0% 100%;
+    /* #FFFFFF */
+    --blush: 0 100% 97%;
+    /* #FFF0F0 */
+    --pink-soft: 0 50% 89%;
+    /* #F5D0D0 */
+    --pink-accent: 353 39% 65%;
+    /* #D4737A */
+    --pink-deep: 350 36% 54%;
+    /* #B85C6A */
+    --wine: 345 42% 39%;
+    /* #8B3A4C */
+    --gold: 43 56% 58%;
+    /* #C9A55C */
+    --gold-light: 43 59% 77%;
+    /* #E8D5A8 */
+    --gold-pale: 43 70% 93%;
+    /* #F9F3E3 */
+    --charcoal: 30 7% 17%;
+    /* #2D2A27 */
+    --text-primary: 30 5% 22%;
+    /* #3D3A37 */
+    --text-secondary: 30 7% 40%;
+    /* #6B6560 */
+    --text-muted: 30 6% 58%;
+    /* #9B9590 */
+    --divider: 30 20% 91%;
+    /* #EDE8E3 */
+
+    /* Mapped to shadcn variables */
+    --background: 30 100% 99%;
+    /* Cream */
+    --foreground: 30 5% 22%;
+    /* Text primary */
+
+    --card: 0 0% 100%;
+    /* Warm white */
+    --card-foreground: 30 5% 22%;
+
+    --popover: 0 0% 100%;
+    --popover-foreground: 30 5% 22%;
+
+    /* Primary - Pink Accent */
+    --primary: 353 39% 65%;
+    /* #D4737A */
+    --primary-foreground: 0 0% 100%;
+
+    /* Secondary - Charcoal */
+    --secondary: 30 7% 17%;
+    /* #2D2A27 */
+    --secondary-foreground: 30 100% 99%;
+
+    /* Muted */
+    --muted: 30 20% 91%;
+    --muted-foreground: 30 7% 40%;
+
+    /* Accent - Wine */
+    --accent: 345 42% 39%;
+    /* #8B3A4C */
+    --accent-foreground: 0 0% 100%;
+
+    /* Gold */
+    --gold: 43 56% 58%;
+    /* #C9A55C */
+    --gold-foreground: 30 7% 17%;
+
+    /* Destructive */
+    --destructive: 0 84.2% 60.2%;
+    --destructive-foreground: 0 0% 100%;
+
+    /* Borders & Inputs */
+    --border: 30 20% 91%;
+    --input: 30 20% 91%;
+    --ring: 353 39% 65%;
+
+    --radius: 0.25rem;
+
+    /* Gradients */
+    --gradient-pink: linear-gradient(135deg, hsl(353, 39%, 65%) 0%, hsl(345, 42%, 39%) 100%);
+    --gradient-gold: linear-gradient(135deg, hsl(43, 56%, 58%) 0%, hsl(43, 59%, 77%) 100%);
+    --gradient-dark: linear-gradient(180deg, hsl(30, 7%, 17%) 0%, hsl(345, 42%, 39%) 100%);
+
+    /* Shadows */
+    --shadow-soft: 0 4px 20px -4px rgba(45, 42, 39, 0.15);
+    --shadow-card: 0 8px 32px -8px rgba(45, 42, 39, 0.12);
+    --shadow-glow: 0 0 40px rgba(212, 115, 122, 0.3);
+    --shadow-gold: 0 4px 20px rgba(201, 165, 92, 0.4);
+  }
+
+  .dark {
+    --background: 270 34% 17%;
+    --foreground: 30 25% 96%;
+
+    --card: 270 30% 20%;
+    --card-foreground: 30 25% 96%;
+
+    --popover: 270 30% 20%;
+    --popover-foreground: 30 25% 96%;
+
+    --primary: 328 100% 54%;
+    --primary-foreground: 0 0% 100%;
+
+    --secondary: 30 25% 96%;
+    --secondary-foreground: 270 34% 17%;
+
+    --muted: 270 30% 25%;
+    --muted-foreground: 30 15% 70%;
+
+    --accent: 0 100% 71%;
+    --accent-foreground: 0 0% 100%;
+
+    --border: 270 30% 25%;
+    --input: 270 30% 25%;
+    --ring: 328 100% 54%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  html {
+    overflow-x: hidden;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  html::-webkit-scrollbar {
+    display: none;
+  }
+
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-family: 'Montserrat', sans-serif;
+    overflow-x: hidden;
+    max-width: 100vw;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    font-family: 'Cormorant Garamond', serif;
+  }
+
+  .font-serif {
+    font-family: 'Cormorant Garamond', serif;
+  }
+
+  .font-sans {
+    font-family: 'Montserrat', sans-serif;
+  }
+}
+
+@layer components {
+
+  /* Pink gradient */
+  .bg-pink-gradient {
+    background: var(--gradient-pink);
+  }
+
+  /* Gold gradient */
+  .bg-gold-gradient {
+    background: var(--gradient-gold);
+  }
+
+  /* Dark gradient */
+  .bg-dark-gradient {
+    background: var(--gradient-dark);
+  }
+
+  /* Glow effect */
+  .shadow-glow {
+    box-shadow: var(--shadow-glow);
+  }
+
+  /* Gold shadow */
+  .shadow-gold {
+    box-shadow: var(--shadow-gold);
+  }
+
+  /* Soft shadow */
+  .shadow-soft {
+    box-shadow: var(--shadow-soft);
+  }
+
+  /* Card shadow */
+  .shadow-card {
+    box-shadow: var(--shadow-card);
+  }
+
+  /* Glass effect with cream tint */
+  .glass {
+    @apply backdrop-blur-md bg-white/80 border border-divider;
+  }
+
+  /* Text gradient */
+  .text-gradient {
+    @apply bg-clip-text text-transparent bg-pink-gradient;
+  }
+
+  /* Gold text */
+  .text-gold {
+    color: hsl(var(--gold));
+  }
+
+  /* Button styles */
+  .btn-primary {
+    @apply inline-block bg-charcoal text-cream px-9 py-4 text-sm font-semibold tracking-wide uppercase rounded-sm transition-all duration-300 hover:bg-wine hover:-translate-y-0.5;
+  }
+
+  .btn-secondary {
+    @apply inline-block bg-transparent text-charcoal px-9 py-4 text-sm font-semibold tracking-wide uppercase border border-charcoal rounded-sm transition-all duration-300 hover:bg-charcoal hover:text-cream;
+  }
+
+  .btn-wine {
+    @apply inline-block bg-wine text-cream px-9 py-4 text-sm font-semibold tracking-wide uppercase rounded-sm transition-all duration-300 hover:bg-[#5C252C] hover:-translate-y-0.5 shadow-soft hover:shadow-glow;
+  }
+}
+
+@layer utilities {
+
+  /* Smooth scroll */
+  html {
+    scroll-behavior: smooth;
+  }
+
+  /* Hide scrollbar */
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+
+  /* Infinite horizontal marquee */
+  @keyframes marquee {
+    0% {
+      transform: translateX(0);
+    }
+
+    100% {
+      transform: translateX(-50%);
+    }
+  }
+
+  .animate-marquee {
+    animation: marquee 30s linear infinite;
+  }
+
+  /* Animation delays */
+  .animate-delay-100 {
+    animation-delay: 100ms;
+  }
+
+  .animate-delay-200 {
+    animation-delay: 200ms;
+  }
+
+  .animate-delay-300 {
+    animation-delay: 300ms;
+  }
+
+  .animate-delay-400 {
+    animation-delay: 400ms;
+  }
+
+  .animate-delay-500 {
+    animation-delay: 500ms;
+  }
+}
