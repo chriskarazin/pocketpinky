@@ -1,19 +1,33 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
+import { toast } from "sonner";
 import { Eye, EyeOff, Check, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { createClient } from "@/lib/supabase/client";
-import { handleSignUp, handleResetPassword } from "@/app/auth/actions";
+import { handleSignUp, handleResetPassword, handleResendConfirmation } from "@/app/auth/actions";
 
 const MIN_PASSWORD_LENGTH = 8;
 const PASSWORD_HAS_UPPERCASE = /[A-Z]/;
 const PASSWORD_HAS_SPECIAL = /[^A-Za-z0-9]/;
+const RESEND_COOLDOWN_SECONDS = 60;
+
+/**
+ * Supabase rejects a login on an unconfirmed account with the `email_not_confirmed` code. The raw
+ * message ("Email not confirmed") tells the user nothing about what to do next, so it is swapped for
+ * actionable copy plus a resend button.
+ */
+function isUnconfirmedAccountError(err: unknown) {
+    const code = (err as { code?: string } | null)?.code;
+    if (code === "email_not_confirmed") return true;
+    const message = err instanceof Error ? err.message : "";
+    return /email not confirmed/i.test(message);
+}
 
 function checkPasswordRequirements(password: string) {
     return {
@@ -48,6 +62,30 @@ export const AuthModal = ({ isOpen, onClose, initialMode = "login" }: AuthModalP
         confirmPassword: "",
     });
     const [resetEmailSent, setResetEmailSent] = useState(false);
+    const [needsConfirmation, setNeedsConfirmation] = useState(false);
+    const [resending, setResending] = useState(false);
+    const [resendCooldown, setResendCooldown] = useState(0);
+    useEffect(() => {
+        if (!isOpen) return;
+        setMode(initialMode);
+        setError(null);
+        setMessage(null);
+        setResetEmailSent(false);
+        setNeedsConfirmation(false);
+        setResendCooldown(0);
+    }, [isOpen, initialMode]);
+
+    // The resend prompt belongs to one failed login on one address — drop it when the user
+    // switches to signup or password reset.
+    useEffect(() => {
+        setNeedsConfirmation(false);
+    }, [mode]);
+
+    useEffect(() => {
+        if (resendCooldown <= 0) return;
+        const timer = setTimeout(() => setResendCooldown((s) => s - 1), 1000);
+        return () => clearTimeout(timer);
+    }, [resendCooldown]);
 
     const passwordRequirements = checkPasswordRequirements(form.password);
     const passwordsMatch =
@@ -66,10 +104,29 @@ export const AuthModal = ({ isOpen, onClose, initialMode = "login" }: AuthModalP
 
     const supabase = createClient();
 
+    async function handleResend() {
+        setResending(true);
+        setError(null);
+        setMessage(null);
+        try {
+            const result = await handleResendConfirmation(form.email);
+            if (!result.success) {
+                throw new Error(result.error);
+            }
+            setMessage(result.message || null);
+            setResendCooldown(RESEND_COOLDOWN_SECONDS);
+        } catch (err: unknown) {
+            setError(err instanceof Error ? err.message : "Couldn't send the email. Try again in a moment.");
+        } finally {
+            setResending(false);
+        }
+    }
+
     async function handleSubmit(e: React.FormEvent) {
         e.preventDefault();
         setError(null);
         setMessage(null);
+        setNeedsConfirmation(false);
         if (!supabase) {
             setError("Auth is not configured.");
             return;
@@ -112,14 +169,29 @@ export const AuthModal = ({ isOpen, onClose, initialMode = "login" }: AuthModalP
                 }
 
                 // --- Normal user: proceed with Supabase login ---
-                const { error: signInError } = await supabase.auth.signInWithPassword({
+                const { data: signInData, error: signInError } = await supabase.auth.signInWithPassword({
                     email: form.email,
                     password: form.password,
                 });
-                if (signInError) throw signInError;
+                if (signInError) {
+                    if (isUnconfirmedAccountError(signInError)) {
+                        setNeedsConfirmation(true);
+                        setError(
+                            `Your account isn't confirmed yet. We emailed a link to ${form.email} when you signed up — check your inbox and your spam folder, or send yourself a new one below.`
+                        );
+                        return;
+                    }
+                    throw signInError;
+                }
 
+                // Send the user somewhere that visibly confirms they are logged in, rather than
+                // reloading the homepage and leaving them to guess whether it worked.
                 onClose();
-                window.location.reload();
+                toast.success("Welcome back.", {
+                    description: `Signed in as ${signInData.user?.email ?? form.email}`,
+                });
+                router.push("/account");
+                router.refresh();
             }
         } catch (err: unknown) {
             setError(err instanceof Error ? err.message : "Something went wrong.");
@@ -156,6 +228,20 @@ export const AuthModal = ({ isOpen, onClose, initialMode = "login" }: AuthModalP
                             {error && (
                                 <div className="mb-4 p-3 bg-red-50 border border-red-100 rounded text-xs text-red-600">
                                     {error}
+                                    {needsConfirmation && (
+                                        <Button
+                                            type="button"
+                                            onClick={handleResend}
+                                            disabled={resending || resendCooldown > 0}
+                                            className="w-full mt-3 h-9 text-[11px] uppercase tracking-wider font-semibold bg-[hsl(var(--charcoal))] text-[hsl(var(--cream))] hover:bg-[hsl(var(--wine))]"
+                                        >
+                                            {resending
+                                                ? "Sending..."
+                                                : resendCooldown > 0
+                                                    ? `Resend in ${resendCooldown}s`
+                                                    : "Resend confirmation email"}
+                                        </Button>
+                                    )}
                                 </div>
                             )}
                             {message && (
@@ -185,7 +271,10 @@ export const AuthModal = ({ isOpen, onClose, initialMode = "login" }: AuthModalP
                                         placeholder="you@example.com"
                                         required
                                         value={form.email}
-                                        onChange={(e) => setForm({ ...form, email: e.target.value })}
+                                        onChange={(e) => {
+                                            setForm({ ...form, email: e.target.value });
+                                            setNeedsConfirmation(false);
+                                        }}
                                         className="bg-white border-[hsl(var(--divider))] h-9 text-sm"
                                     />
                                 </div>

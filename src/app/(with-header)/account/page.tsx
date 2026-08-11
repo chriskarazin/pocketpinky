@@ -14,14 +14,30 @@ import {
     ArrowUpRight,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { createClient } from "@/lib/supabase/client";
 import { motion } from "framer-motion";
+
+const PACKS = [
+    { id: "user-500", label: "500 Messages", price: "$50" },
+    { id: "user-1000", label: "1000 Messages", price: "$80" },
+];
 
 export default function AccountPage() {
     const router = useRouter();
     const [loading, setLoading] = useState(true);
     const [user, setUser] = useState<any>(null);
     const [profile, setProfile] = useState<any>(null);
+    const [isCheckingOut, setIsCheckingOut] = useState(false);
+    const [confirmDialog, setConfirmDialog] = useState<{
+        isOpen: boolean;
+        title: string;
+        description: string;
+        onConfirm: () => void;
+        confirmText?: string;
+        showCancel?: boolean;
+        isDestructive?: boolean;
+    }>({ isOpen: false, title: "", description: "", onConfirm: () => { } });
 
     useEffect(() => {
         const supabase = createClient();
@@ -78,6 +94,98 @@ export default function AccountPage() {
         router.push("/");
     };
 
+    // Same call the pricing page makes — /api/checkout hands back a Stripe session URL.
+    const handleCheckout = async (productId: string) => {
+        if (!user) return;
+        setIsCheckingOut(true);
+        try {
+            const res = await fetch("/api/checkout", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ productId, userId: user.id, userEmail: user.email }),
+            });
+            const data = await res.json();
+            if (data.url) {
+                window.location.href = data.url;
+                return;
+            }
+            console.error("Checkout error:", data.error);
+            setConfirmDialog({
+                isOpen: true,
+                title: "Couldn't start checkout",
+                description: "Something went wrong on the way to the payment page. Please try again in a moment.",
+                confirmText: "OK",
+                showCancel: false,
+                onConfirm: () => { },
+            });
+        } catch (err) {
+            console.error("Checkout error:", err);
+            setConfirmDialog({
+                isOpen: true,
+                title: "Couldn't start checkout",
+                description: "Something went wrong on the way to the payment page. Please try again in a moment.",
+                confirmText: "OK",
+                showCancel: false,
+                onConfirm: () => { },
+            });
+        } finally {
+            setIsCheckingOut(false);
+        }
+    };
+
+    const handleCancelSubscription = () => {
+        setConfirmDialog({
+            isOpen: true,
+            title: "Cancel Subscription?",
+            description: "Your Premium access ends immediately and any remaining message credits are cleared. You can resubscribe at any time.",
+            isDestructive: true,
+            confirmText: "Cancel Subscription",
+            onConfirm: async () => {
+                setIsCheckingOut(true);
+                try {
+                    const res = await fetch("/api/cancel-subscription", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                    });
+                    const data = await res.json();
+                    if (!data.success) throw new Error(data.error || "Cancellation failed");
+
+                    // Mirror the local card immediately; the profiles realtime subscription above
+                    // will confirm it, and the webchat listens for this event to drop the tier.
+                    setProfile((prev) => ({
+                        ...prev,
+                        plan: "free",
+                        subscription_status: "canceled",
+                        subscription_end: null,
+                        cancel_at_period_end: false,
+                        message_credits: 0,
+                    }));
+                    window.dispatchEvent(new CustomEvent("pinky-tier-changed", { detail: { tier: "free" } }));
+                    setConfirmDialog({
+                        isOpen: true,
+                        title: "Subscription Cancelled",
+                        description: data.message,
+                        confirmText: "OK",
+                        showCancel: false,
+                        onConfirm: () => { },
+                    });
+                } catch (err) {
+                    console.error("Cancellation error:", err);
+                    setConfirmDialog({
+                        isOpen: true,
+                        title: "Cancellation Failed",
+                        description: "We couldn't cancel the subscription. Please try again, or contact support if it keeps failing.",
+                        confirmText: "OK",
+                        showCancel: false,
+                        onConfirm: () => { },
+                    });
+                } finally {
+                    setIsCheckingOut(false);
+                }
+            },
+        });
+    };
+
     if (loading) {
         return (
             <div className="min-h-screen bg-[hsl(var(--cream))] flex items-center justify-center">
@@ -95,7 +203,7 @@ export default function AccountPage() {
         "testing": "Testing Account",
     };
 
-    const getStatusDisplay = () => {
+    const getStatusDisplay = (): { text: string; color: string; bg: string; expired?: boolean } => {
         const plan = profile?.plan || "free";
         const status = profile?.subscription_status || "active";
         const end = profile?.subscription_end;
@@ -106,7 +214,7 @@ export default function AccountPage() {
                 const trialEnd = new Date(createdAt);
                 trialEnd.setDate(trialEnd.getDate() + 7);
                 const now = new Date();
-                if (now > trialEnd) return { text: "Trial Expired", color: "text-red-500", bg: "bg-red-50" };
+                if (now > trialEnd) return { text: "Trial Expired", color: "text-red-500", bg: "bg-red-50", expired: true };
                 const daysLeft = Math.ceil((trialEnd.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
                 return { text: `${daysLeft} days left`, color: "text-blue-500", bg: "bg-blue-50" };
             }
@@ -117,7 +225,7 @@ export default function AccountPage() {
         if (end) {
             const now = new Date();
             const expiry = new Date(end);
-            if (now > expiry) return { text: "Expired", color: "text-red-500", bg: "bg-red-50" };
+            if (now > expiry) return { text: "Expired", color: "text-red-500", bg: "bg-red-50", expired: true };
         }
 
         if (status === "active") return { text: "Active", color: "text-emerald-500", bg: "bg-emerald-50" };
@@ -144,6 +252,18 @@ export default function AccountPage() {
 
     const dailyLimit = getDailyLimit();
     const dailyCount = profile?.daily_message_count || 0;
+
+    const plan: string = profile?.plan || "free";
+    // Only a live Stripe subscription can be cancelled — packs are one-off payments and
+    // `ultra_premium` is lifetime.
+    const hasCancellableSubscription = plan === "premium" && profile?.subscription_status !== "canceled";
+    // Message packs top up an existing subscription, so they follow the same rule as the
+    // pricing page: subscribers only.
+    const canBuyPacks = plan === "premium" || plan === "ultra_premium" || plan.startsWith("user-");
+    const showUpgrade = !canBuyPacks && plan !== "testing";
+    const renewalDate = profile?.subscription_end
+        ? new Date(profile.subscription_end).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" })
+        : null;
 
     return (
         <main className="min-h-screen bg-[hsl(var(--cream))] pt-20 pb-20">
@@ -244,7 +364,7 @@ export default function AccountPage() {
                         {/* Subscription Card - Highlighted but clean */}
                         <div className="bg-[hsl(var(--charcoal))] text-white rounded-[2.5rem] p-8 md:p-10 shadow-card relative overflow-hidden group">
                             <div className="relative z-10 flex flex-col md:flex-row justify-between items-start md:items-center gap-8">
-                                <div className="space-y-4">
+                                <div className="space-y-4 min-w-0">
                                     <div className="flex items-center gap-2">
                                         <div className="p-2 bg-white/10 rounded-lg backdrop-blur-sm">
                                             <ShieldCheck size={18} className="text-[hsl(var(--gold))]" />
@@ -253,11 +373,82 @@ export default function AccountPage() {
                                     </div>
                                     <h2 className="font-serif text-3xl md:text-5xl">{planLabels[profile?.plan] || "Free Trial"}</h2>
                                     <p className="text-gray-400 text-sm max-w-sm leading-relaxed">
-                                        You have <span className="text-white font-bold">{profile?.message_credits || 0} message credits</span> remaining.
+                                        You have <span className="text-white font-bold">{profile?.message_credits || 0} message credits</span> remaining.{" "}
                                         {!isPremium && "Upgrade to Premium for unlimited vettings and advanced detection."}
                                         {isPremium && profile?.plan === 'premium' && "Your subscription is active. Thank you for being a Premium member!"}
                                         {isPremium && profile?.plan === 'ultra_premium' && "You have lifetime access to all Pink Pill features."}
                                     </p>
+                                    {renewalDate && (
+                                        <p className="text-[11px] uppercase tracking-widest font-bold text-gray-500">
+                                            {profile?.cancel_at_period_end
+                                                ? `Access ends ${renewalDate}`
+                                                : statusDisplay.expired
+                                                    ? `Expired ${renewalDate}`
+                                                    : `Renews ${renewalDate}`}
+                                        </p>
+                                    )}
+                                </div>
+
+                                {/* Actions. An expired trial has nothing else to do here, so the
+                                    upgrade button is the loudest thing on the page. */}
+                                <div className="w-full md:w-[280px] md:shrink-0 space-y-3">
+                                    {showUpgrade && (
+                                        <>
+                                            {statusDisplay.expired && (
+                                                <p className="text-xs font-semibold text-red-300 leading-snug">
+                                                    Your trial has ended — upgrade to keep chatting.
+                                                </p>
+                                            )}
+                                            {/* Two stacked lines: the label and the price together are
+                                                wider than this column, and the Button base sets
+                                                `whitespace-nowrap`, so a single line gets clipped by the
+                                                card's `overflow-hidden`. */}
+                                            <Button
+                                                onClick={() => handleCheckout("premium")}
+                                                disabled={isCheckingOut}
+                                                className={`w-full flex-col gap-0.5 px-4 rounded-2xl font-bold uppercase tracking-wider transition-all ${statusDisplay.expired
+                                                    ? "h-16 bg-[hsl(var(--gold))] text-[hsl(var(--charcoal))] hover:bg-[hsl(var(--gold))]/90 shadow-lg"
+                                                    : "h-14 bg-white text-[hsl(var(--charcoal))] hover:bg-white/90"}`}
+                                            >
+                                                <span className="text-xs">
+                                                    {isCheckingOut ? "Please wait..." : "Upgrade to Premium"}
+                                                </span>
+                                                {!isCheckingOut && (
+                                                    <span className="text-[10px] font-semibold normal-case tracking-normal opacity-70">
+                                                        $24.97 per month
+                                                    </span>
+                                                )}
+                                            </Button>
+                                        </>
+                                    )}
+
+                                    {canBuyPacks && (
+                                        <div className="space-y-2">
+                                            <p className="text-[10px] font-bold uppercase tracking-widest text-gray-500">Top up messages</p>
+                                            {PACKS.map((pack) => (
+                                                <Button
+                                                    key={pack.id}
+                                                    onClick={() => handleCheckout(pack.id)}
+                                                    disabled={isCheckingOut}
+                                                    className="w-full h-11 justify-between px-4 rounded-2xl bg-white/10 hover:bg-white/20 text-white text-[11px] font-bold uppercase tracking-wider border border-white/10"
+                                                >
+                                                    <span>{pack.label}</span>
+                                                    <span className="text-[hsl(var(--gold))]">{pack.price}</span>
+                                                </Button>
+                                            ))}
+                                        </div>
+                                    )}
+
+                                    {hasCancellableSubscription && (
+                                        <Button
+                                            variant="ghost"
+                                            onClick={handleCancelSubscription}
+                                            disabled={isCheckingOut}
+                                            className="w-full h-10 rounded-2xl text-[10px] font-bold uppercase tracking-wider text-gray-400 hover:text-red-300 hover:bg-white/5"
+                                        >
+                                            Cancel Subscription
+                                        </Button>
+                                    )}
                                 </div>
                             </div>
                             {/* Decorative background element */}
@@ -311,6 +502,17 @@ export default function AccountPage() {
                     </div>
                 </div>
             </div>
+
+            <ConfirmDialog
+                isOpen={confirmDialog.isOpen}
+                onClose={() => setConfirmDialog((prev) => ({ ...prev, isOpen: false }))}
+                onConfirm={confirmDialog.onConfirm}
+                title={confirmDialog.title}
+                description={confirmDialog.description}
+                confirmText={confirmDialog.confirmText}
+                showCancel={confirmDialog.showCancel}
+                isDestructive={confirmDialog.isDestructive}
+            />
         </main>
     );
 }

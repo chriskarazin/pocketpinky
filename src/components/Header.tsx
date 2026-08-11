@@ -122,10 +122,10 @@ export const Header = () => {
                 ) : (
                   <>
                     <button
-                      onClick={() => setAuthModal({ isOpen: true, mode: "signup" })}
+                      onClick={() => setAuthModal({ isOpen: true, mode: "login" })}
                       className="bg-[hsl(var(--charcoal))] text-[hsl(var(--cream))] px-7 py-3 text-xs font-semibold tracking-[0.5px] uppercase rounded-sm hover:bg-[hsl(var(--wine))] transition-colors"
                     >
-                      Try Pinky Free
+                      Log In
                     </button>
                   </>
                 )}
@@ -178,15 +178,26 @@ export const Header = () => {
                       Account
                     </Link>
                   ) : (
-                    <button
-                      onClick={() => {
-                        setIsMenuOpen(false);
-                        setAuthModal({ isOpen: true, mode: "signup" });
-                      }}
-                      className="w-full bg-[hsl(var(--charcoal))] text-[hsl(var(--cream))] px-7 py-4 text-xs font-semibold tracking-[0.5px] uppercase rounded-sm text-center"
-                    >
-                      Try Pinky Free
-                    </button>
+                    <div className="flex flex-col gap-3">
+                      <button
+                        onClick={() => {
+                          setIsMenuOpen(false);
+                          setAuthModal({ isOpen: true, mode: "signup" });
+                        }}
+                        className="w-full bg-[hsl(var(--charcoal))] text-[hsl(var(--cream))] px-7 py-4 text-xs font-semibold tracking-[0.5px] uppercase rounded-sm text-center"
+                      >
+                        Try Pinky Free
+                      </button>
+                      <button
+                        onClick={() => {
+                          setIsMenuOpen(false);
+                          setAuthModal({ isOpen: true, mode: "login" });
+                        }}
+                        className="w-full text-[hsl(var(--charcoal))] px-7 py-4 text-xs font-semibold tracking-[0.5px] uppercase rounded-sm text-center border border-[hsl(var(--divider))]"
+                      >
+                        Log In
+                      </button>
+                    </div>
                   )}
                 </div>
               </nav>
